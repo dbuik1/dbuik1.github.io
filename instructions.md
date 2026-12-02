@@ -1,0 +1,1 @@
+Every commit and pull request goes out in David's name (git author dbuik1 <216179387+dbuik1@users.noreply.github.com>). Never add "Generated with Claude Code", a Claude session link, the ccr attribution block or "Requested by" line, or Co-Authored-By / Claude-Session trailers to commits, PR titles, PR bodies or PR comments.

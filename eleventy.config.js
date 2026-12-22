@@ -110,9 +110,9 @@ export default function (eleventyConfig) {
   // added after the build; posters and any data files beside it are copied.
   eleventyConfig.ignores.add("src/visuals/*/*.html");
   eleventyConfig.addPassthroughCopy("src/visuals/*/*.{png,jpg,jpeg,webp,svg,json,csv,txt,js,css,glb,gltf,bin,wasm}");
-  for (const [weight, style] of [["400", "normal"], ["400", "italic"], ["500", "normal"], ["700", "normal"]]) {
-    const name = `alegreya-sans-latin-${weight}-${style}.woff2`;
-    eleventyConfig.addPassthroughCopy({ [`node_modules/@fontsource/alegreya-sans/files/${name}`]: `fonts/${name}` });
+  // The site font, in the weights src/css/fonts.css lists.
+  for (const face of ["{400,500,700}-normal", "400-italic"]) {
+    eleventyConfig.addPassthroughCopy({ [`node_modules/@fontsource/alegreya-sans/files/*-${face}.woff2`]: "fonts" });
   }
   eleventyConfig.addWatchTarget("./src/visuals/");
 

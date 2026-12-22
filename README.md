@@ -268,6 +268,7 @@ The Projects page groups projects by status, and active ones also appear on the 
 | `src/_data/site.js` | Site title, description, URL, main and footer navigation, your profiles elsewhere, and whether AI training crawlers are allowed |
 | `src/_includes/layouts/base.njk` | The page shell shared by every page |
 | `src/css/style.css` | All styling; colours and fonts are tokens at the top |
+| `src/css/fonts.css` | The site font, Alegreya Sans, served from the site itself |
 | `src/index.njk` | Home page |
 | `src/_text/` | Site text edited in the editor: home introduction and paragraph, and the colophon's sections (`colophon*.md`, `level-*.md`) |
 | `src/commentary/`, `lib/commentary.js`, `src/js/players.js` | Commentary: its pages and its pages per site and person, the `{% excerpt %}` and `{% moment %}` shortcodes and their checks, and the click-to-play video player |

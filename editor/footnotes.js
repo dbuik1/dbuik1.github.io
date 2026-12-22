@@ -26,10 +26,11 @@ export const balanced = (text) => {
   return depth === 0;
 };
 
-function inlineView(name, render, onEdit) {
+// Part of a line that opens its dialog when pressed. A dialog answers null to remove it.
+export function inlineView(name, className, render, onEdit) {
   return ({ node, getPos, editor }) => {
     const dom = document.createElement("span");
-    dom.className = `editor-note editor-${name}`;
+    dom.className = className;
     dom.contentEditable = "false";
     dom.tabIndex = 0;
     dom.setAttribute("role", "button");
@@ -104,6 +105,7 @@ export const Footnote = Node.create({
   addNodeView() {
     return inlineView(
       "footnote",
+      "editor-note editor-footnote",
       (dom, n) => {
         dom.title = n.attrs.text;
         dom.setAttribute("aria-label", `Footnote: ${n.attrs.text}`);
@@ -159,6 +161,7 @@ export const Citation = Node.create({
     const { label } = this.options;
     return inlineView(
       "citation",
+      "editor-note editor-citation",
       (dom, n) => {
         const text = label(n.attrs.key, n.attrs.locator);
         dom.dataset.label = text;

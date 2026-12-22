@@ -22,6 +22,7 @@ import * as xref from "../lib/xref.js";
 import * as tagTools from "../lib/tags.js";
 import * as visuals from "../lib/visuals.js";
 import * as commentary from "../lib/commentary.js";
+import { slugify } from "./slug.js";
 import * as sources from "./sources.js";
 import * as liaFormat from "./lia.js";
 import site from "../src/_data/site.js";
@@ -46,8 +47,6 @@ const EXTENSION_ORIGIN = "chrome-extension://lobdfgckjpmceechmamhekieahplcbnn";
 const EXTENSION_ROUTES = new Set(["POST /api/capture"]);
 
 const POST_FILE = /^(\d{4}-\d{2}-\d{2})-(.+)\.md$/;
-const slugify = (s) =>
-  String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

@@ -2,6 +2,7 @@
 // Typing [[ or pressing Cross-link opens a picker for the post or project,
 // and optionally the exact words in it to link to.
 import { Node, InputRule } from "@tiptap/core";
+import { inlineView } from "./footnotes.js";
 
 const $ = (id) => document.getElementById(id);
 const PATTERN = /^\[\[([a-z0-9][a-z0-9-]*)(?:#"([^"\n]+)")?(?:\|([^\]\n]+))?\]\]/;
@@ -65,48 +66,18 @@ export const Xref = Node.create({
   },
 
   addNodeView() {
-    const { onEdit } = this.options;
-    return ({ node, getPos, editor }) => {
-      const dom = document.createElement("span");
-      dom.className = "editor-xref";
-      dom.contentEditable = "false";
-      dom.tabIndex = 0;
-      dom.setAttribute("role", "button");
-      let current = node;
-      const draw = (n) => {
+    return inlineView(
+      "xref",
+      "editor-xref",
+      (dom, n) => {
         const { slug, quote, text } = n.attrs;
         dom.textContent = text || titleOf(slug) || slug;
         dom.title = `Links to ${titleOf(slug) ?? slug}${quote ? `: “${quote}”` : ""}`;
         dom.classList.toggle("to-words", !!quote);
         dom.classList.toggle("missing", !!targets.length && !titleOf(slug));
-      };
-      const update = (attrs) => {
-        const pos = getPos();
-        if (typeof pos !== "number") return;
-        if (attrs === null) editor.chain().focus().deleteRange({ from: pos, to: pos + current.nodeSize }).run();
-        else editor.chain().focus().command(({ tr }) => (tr.setNodeMarkup(pos, undefined, attrs), true)).run();
-      };
-      const open = () => onEdit({ ...current.attrs }, update);
-      dom.addEventListener("click", open);
-      dom.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          open();
-        }
-      });
-      draw(node);
-      return {
-        dom,
-        update: (n) => {
-          if (n.type.name !== "xref") return false;
-          current = n;
-          draw(n);
-          return true;
-        },
-        stopEvent: () => true,
-        ignoreMutation: () => true,
-      };
-    };
+      },
+      this.options.onEdit
+    );
   },
 });
 

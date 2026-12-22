@@ -15,8 +15,12 @@ export function initDialogs(apiFn) {
   initCite();
 }
 
+let libraryAsked = 0;
 export async function loadLibrary() {
-  library = (await api("GET", "/api/references")).entries;
+  const mine = ++libraryAsked;
+  const { entries } = await api("GET", "/api/references");
+  // A source added while this was on its way has already brought a newer list.
+  if (mine === libraryAsked) library = entries;
   return library;
 }
 
@@ -222,6 +226,7 @@ function initCite() {
     button.textContent = "Adding…";
     try {
       const result = await api("POST", "/api/references/add", { input: input.value });
+      libraryAsked++;
       library = result.entries;
       input.value = "";
       $("cite-add").open = false;
@@ -264,9 +269,10 @@ export async function openCite(attrs, done) {
     $("cite-label").value = match ? match[0] : "p.";
     $("cite-locator").value = match ? attrs.locator.replace(match[1], "") : attrs.locator;
   }
+  drawResults();
   $("cite-dialog").showModal();
+  $("cite-search").focus();
   await loadLibrary().catch(() => {});
   drawResults();
   if (attrs?.key) choose(attrs.key);
-  else $("cite-search").focus();
 }

@@ -18,30 +18,42 @@ async function waiting() {
   return (await chrome.storage.local.get({ waiting: [] })).waiting;
 }
 
+const sameCapture = (a, b) => a.url === b.url && a.capturedAt === b.capturedAt;
+
+// The popup and the background script both change the list, so each change takes
+// a lock and starts from what is stored then.
+const change = (edit) =>
+  navigator.locks.request("waiting", async () => {
+    const list = edit(await waiting());
+    await chrome.storage.local.set({ waiting: list });
+    if (list.length) await chrome.alarms.create(RETRY, { periodInMinutes: 1 });
+    else await chrome.alarms.clear(RETRY);
+  });
+
 /** Keeps a capture to send later, as a save for later whatever was asked. */
 export async function keep(capture) {
-  const list = await waiting();
-  list.push({ ...capture, mode: "later" });
-  await chrome.storage.local.set({ waiting: list });
-  await chrome.alarms.create(RETRY, { periodInMinutes: 1 });
+  const item = { ...capture, mode: "later" };
+  try {
+    await change((list) => [...list, item]);
+  } catch {
+    // Chrome holds 10 MB for an extension. Without the page's HTML the editor looks the address up itself.
+    await change((list) => [...list, { ...item, html: null }]);
+  }
 }
 
-/** Sends whatever is waiting; returns how many are still waiting. */
-export async function flush() {
-  const list = await waiting();
-  const left = [];
-  for (const capture of list) {
-    try {
-      await send(capture);
-    } catch (e) {
-      // A capture the editor refuses would never go through, so it isn't retried.
-      if (!e.refused) left.push(capture);
+/** Sends whatever is waiting, unless that is already under way. */
+export const flush = () =>
+  navigator.locks.request("sending", { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    for (const capture of await waiting()) {
+      try {
+        await send(capture);
+      } catch (e) {
+        // A capture the editor refuses would never go through, so it isn't retried.
+        if (!e.refused) continue;
+      }
+      await change((list) => list.filter((c) => !sameCapture(c, capture)));
     }
-  }
-  await chrome.storage.local.set({ waiting: left });
-  if (!left.length) await chrome.alarms.clear(RETRY);
-  return left.length;
-}
+  });
 
 export const isRetry = (alarm) => alarm.name === RETRY;
-export const waitingCount = async () => (await waiting()).length;

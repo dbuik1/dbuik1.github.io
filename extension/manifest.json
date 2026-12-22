@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Commentary capture",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Capture the page, video or post you're on for a commentary on davidbuik.com.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmJ+NHCpfjFXtyG487TPBfsAo71RT3yyMAJepjDS/W2JQIUp8UlbiZG6AIdasRqlOcxFJTbWE570MKHqDuq9//ovlEhz8d6nuBm4M2Iwx1bLvK3z3OUf2bpnsPsoCmMrJJEb+7ZMOoaG0vixwsSPOpNfi5n29ZyW3VYcvFGGZfCeazmEgea3SAULC2V+WkH7AB0+IAkjiwo/ITGpbHoi+mNHropaK/WKTYu5BQ0eS8zdD8P0stp2slntx4MdGHhg5noDLS7b+3gikcD0i9GwORpGwx1RbAasCrqy67SLJeScZT1cWY4P2FmKsyotuemAyoOMetqJzhzzf1FXktkojHwIDAQAB",
   "action": {

@@ -273,6 +273,8 @@ html[data-annotations="compact"] .anno-chip { display: inline-block; margin: 0 0
 .square-grid .square:disabled { color: var(--muted); border-style: dashed; cursor: default; }
 .square-grid .clear { color: var(--accent); padding: 0.2rem 0.4rem; justify-self: end; }
 .square-grid .clear[hidden] { display: none; }
+/* While Clear is hidden its cell is empty, so the first level is placed by hand. */
+.square-grid .clear + .col { grid-column: 2; }
 
 /* Figures, notes and bibliography */
 .post-body figure.figure { margin: 1.5rem 0; display: grid; gap: 0.5rem; }

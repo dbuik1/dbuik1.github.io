@@ -6,7 +6,7 @@
 // over a page to write about.
 import { createServer as createHttpServer } from "node:http";
 import { readFile, writeFile, readdir, mkdir, unlink } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
@@ -24,6 +24,7 @@ import * as visuals from "../lib/visuals.js";
 import * as commentary from "../lib/commentary.js";
 import * as sources from "./sources.js";
 import * as liaFormat from "./lia.js";
+import { frontMatter } from "./frontmatter.js";
 import site from "../src/_data/site.js";
 import levels from "../src/_data/levels.js";
 import importances from "../src/_data/importances.js";
@@ -442,36 +443,6 @@ async function saveDraft({ id, kind, file, meta, body, base }) {
   const draft = { id: draftId, kind: kind ?? "post", file: file ?? null, base: base ?? null, meta, body, updated: new Date().toISOString() };
   await writeFile(draftPath(draftId), JSON.stringify(draft, null, 2));
   return draft;
-}
-
-// ---- Front matter ----
-
-const FIELD_ORDER = ["title", "kind", "by", "source", "description", "level", "importance", "history", "tags", "project", "series", "visual", "status", "summary", "links"];
-const yamlString = (s) => (/^[A-Za-z0-9][\w .,'’()?!-]*$/.test(s) && !/: /.test(s) ? s : JSON.stringify(s));
-
-function frontMatter(meta) {
-  const lines = [];
-  const extra = Object.keys(meta).filter((k) => !FIELD_ORDER.includes(k) && !["date", "slug", "draft"].includes(k));
-  for (const key of [...FIELD_ORDER, ...extra]) {
-    const v = meta[key];
-    if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) continue;
-    if (!Array.isArray(v) && typeof v === "object") {
-      lines.push(`${key}:`);
-      for (const [k, x] of Object.entries(v)) {
-        if (x === undefined || x === null || x === "") continue;
-        if (typeof x === "string" && x.includes("\n")) lines.push(`  ${k}: |-`, ...x.split("\n").map((l) => (l ? `    ${l}` : "")));
-        else lines.push(`  ${k}: ${yamlString(String(x))}`);
-      }
-    } else if (Array.isArray(v) && typeof v[0] === "object") {
-      lines.push(`${key}:`);
-      for (const item of v) {
-        Object.entries(item).forEach(([k, x], i) => lines.push(`${i ? "    " : "  - "}${k}: ${yamlString(String(x))}`));
-      }
-    } else if (Array.isArray(v)) lines.push(`${key}: [${v.map((t) => yamlString(String(t))).join(", ")}]`);
-    else if (typeof v === "string") lines.push(`${key}: ${yamlString(v)}`);
-    else lines.push(`${key}: ${JSON.stringify(v)}`);
-  }
-  return `---\n${lines.join("\n")}\n---\n\n`;
 }
 
 function checkProject(meta) {
@@ -1193,7 +1164,7 @@ const vite = await createViteServer({
   logLevel: "warn",
 });
 
-const server = createHttpServer(async (req, res) => {
+async function answer(req, res) {
   const url = new URL(req.url, ORIGIN);
   if (url.pathname === "/site.css") {
     res.setHeader("content-type", "text/css");
@@ -1201,7 +1172,7 @@ const server = createHttpServer(async (req, res) => {
   }
   if (url.pathname.startsWith("/images/")) {
     const file = path.join(IMAGES, decodeURIComponent(url.pathname.slice("/images/".length)));
-    if (!file.startsWith(IMAGES + path.sep) || !existsSync(file)) {
+    if (!file.startsWith(IMAGES + path.sep) || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       res.statusCode = 404;
       return res.end("Not found");
     }
@@ -1248,6 +1219,19 @@ const server = createHttpServer(async (req, res) => {
     res.statusCode = e instanceof UserError ? 400 : 500;
     res.end(JSON.stringify({ error: e.message }));
     if (!(e instanceof UserError)) console.error(e);
+  }
+}
+
+// Any page open in the browser can send this server a malformed address, so
+// nothing thrown while answering may stop the editor.
+const server = createHttpServer(async (req, res) => {
+  try {
+    await answer(req, res);
+  } catch (e) {
+    const malformed = e instanceof URIError || e.code === "ERR_INVALID_URL";
+    if (!malformed) console.error(e);
+    if (!res.headersSent) res.statusCode = malformed ? 400 : 500;
+    res.end();
   }
 });
 

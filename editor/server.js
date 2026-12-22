@@ -38,6 +38,7 @@ const COMMENTARY = path.join(ROOT, "src/commentary");
 const DRAFTS = path.join(ROOT, "drafts");
 const CAPTURES = path.join(ROOT, "drafts/saved-for-later");
 const IMAGES = path.join(ROOT, "src/images");
+const FONTS = path.join(ROOT, "node_modules/@fontsource/alegreya-sans/files");
 const PORT = Number(process.env.PORT) || 8081;
 const ELEVENTY = path.join(ROOT, "node_modules/@11ty/eleventy/cmd.cjs");
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -1195,9 +1196,19 @@ const vite = await createViteServer({
 
 const server = createHttpServer(async (req, res) => {
   const url = new URL(req.url, ORIGIN);
-  if (url.pathname === "/site.css") {
+  if (url.pathname === "/site.css" || url.pathname === "/fonts.css") {
     res.setHeader("content-type", "text/css");
-    return res.end(await readFile(path.join(ROOT, "src/css/style.css")));
+    return res.end(await readFile(path.join(ROOT, "src/css", url.pathname === "/site.css" ? "style.css" : "fonts.css")));
+  }
+  const font = url.pathname.match(/^\/fonts\/(alegreya-sans-[a-z0-9-]+\.woff2)$/);
+  if (font) {
+    const file = path.join(FONTS, font[1]);
+    if (!existsSync(file)) {
+      res.statusCode = 404;
+      return res.end("Not found");
+    }
+    res.setHeader("content-type", "font/woff2");
+    return res.end(await readFile(file));
   }
   if (url.pathname.startsWith("/images/")) {
     const file = path.join(IMAGES, decodeURIComponent(url.pathname.slice("/images/".length)));

@@ -15,6 +15,7 @@ import { VisualEmbed, initVisualPicker, openVisualPicker, setVisuals } from "./v
 import { Excerpt, Moment, balance } from "./clips.js";
 import { renderDiff } from "./textdiff.js";
 import { initPublishPanel, openPublishPanel } from "./publish.js";
+import { slugify } from "./slug.js";
 import { initCommentary, setSource, getSource, saveCopy, openExcerpt, openMoment, LONG_QUOTE } from "./commentary.js";
 
 const $ = (id) => document.getElementById(id);
@@ -125,8 +126,6 @@ $("tag-options").append(...meta.tags.map((t) => option(t, t)));
 $("kind-options").append(...meta.noteKinds.map((k) => option(k, k)));
 $("series-options").append(...meta.series.map((s) => option(s, s)));
 
-const slugify = (s) =>
-  String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 let slugTouched = false;
 
 function renderTags() {
@@ -1125,6 +1124,33 @@ $("lia-form").addEventListener("submit", async (e) => {
   }
 });
 
+// ---- Lists of things to open ----
+const span = (className, textContent) => Object.assign(document.createElement("span"), { className, textContent });
+
+// One line: the title, which opens it, then whichever details it has.
+function docRow(title, onOpen, details) {
+  const li = document.createElement("li");
+  const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: title });
+  open.addEventListener("click", onOpen);
+  li.append(open, span("muted", details.filter(Boolean).join(" · ")));
+  return li;
+}
+
+function removeButton(label, question, remove) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "link-button subtle", textContent: label });
+  button.addEventListener("click", async () => {
+    if (!confirm(question)) return;
+    await remove();
+    showHome();
+  });
+  return button;
+}
+
+function fillList(id, items, row, empty) {
+  $(id).replaceChildren(...items.map(row));
+  if (!items.length && empty) $(id).append(Object.assign(document.createElement("li"), { className: "muted", textContent: empty }));
+}
+
 // ---- Views ----
 const VIEWS = ["home", "site", "references", "write"];
 function showView(id) {
@@ -1145,97 +1171,41 @@ async function showHome() {
 
   // Pages saved with the Chrome extension, waiting for a commentary.
   $("later-section").hidden = !later.length;
-  $("later-list").replaceChildren(
-    ...later.map((c) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: c.title });
-      open.title = "Start a commentary on this";
-      open.addEventListener("click", async () => showWrite(await api("POST", "/api/capture/write", { id: c.id })));
-      const type = meta.sourceTypes.find((t) => t.slug === c.type)?.name;
-      const info = [c.site, type, c.quote, `saved ${new Date(c.capturedAt).toLocaleDateString()}`].filter(Boolean).join(" · ");
-      const del = Object.assign(document.createElement("button"), { type: "button", className: "link-button subtle", textContent: "Remove" });
-      del.addEventListener("click", async () => {
-        if (!confirm(`Remove “${c.title}” from Saved for later?`)) return;
-        await api("POST", "/api/capture/delete", { id: c.id });
-        showHome();
-      });
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: info }), del);
-      return li;
-    })
-  );
+  fillList("later-list", later, (c) => {
+    const type = meta.sourceTypes.find((t) => t.slug === c.type)?.name;
+    const write = async () => showWrite(await api("POST", "/api/capture/write", { id: c.id }));
+    const row = docRow(c.title, write, [c.site, type, c.quote, `saved ${new Date(c.capturedAt).toLocaleDateString()}`]);
+    row.querySelector(".doc-link").title = "Start a commentary on this";
+    row.append(removeButton("Remove", `Remove “${c.title}” from Saved for later?`, () => api("POST", "/api/capture/delete", { id: c.id })));
+    return row;
+  });
 
-  const draftList = $("draft-list");
-  draftList.replaceChildren(
-    ...drafts.map((d) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: d.title });
-      open.addEventListener("click", () => openDraft(d.id));
-      const info = Object.assign(document.createElement("span"), {
-        className: "muted",
-        textContent: `${KIND_NOTE[d.kind] ?? ""}${d.file && d.kind !== "text" ? "Edits to the live version · " : ""}saved ${d.updated ? new Date(d.updated).toLocaleString() : ""}`,
-      });
-      const del = Object.assign(document.createElement("button"), { type: "button", className: "link-button subtle", textContent: "Delete" });
-      del.addEventListener("click", async () => {
-        if (!confirm(`Delete the draft “${d.title}”? This can't be undone.`)) return;
-        await api("POST", "/api/draft/delete", { id: d.id });
-        showHome();
-      });
-      li.append(open, info, del);
-      return li;
-    })
-  );
-  if (!drafts.length) draftList.innerHTML = '<li class="muted">No drafts. Start one with New post.</li>';
+  const draftRow = (d) => {
+    const kind = `${KIND_NOTE[d.kind] ?? ""}${d.file && d.kind !== "text" ? "Edits to the live version · " : ""}`;
+    const row = docRow(d.title, () => openDraft(d.id), [`${kind}saved ${d.updated ? new Date(d.updated).toLocaleString() : ""}`]);
+    row.append(removeButton("Delete", `Delete the draft “${d.title}”? This can't be undone.`, () => api("POST", "/api/draft/delete", { id: d.id })));
+    return row;
+  };
+  fillList("draft-list", drafts, draftRow, "No drafts. Start one with New post.");
 
-  const postList = $("post-list");
-  postList.replaceChildren(
-    ...posts.map((p) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: p.title });
-      open.addEventListener("click", () => openPost(p.file));
-      const level = meta.levels.find((l) => l.slug === p.level)?.name;
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: [p.date, level, p.draft && "hidden draft"].filter(Boolean).join(" · ") }));
-      return li;
-    })
-  );
-  if (!posts.length) postList.innerHTML = '<li class="muted">Nothing published yet.</li>';
+  const postRow = (p) => {
+    const level = meta.levels.find((l) => l.slug === p.level)?.name;
+    return docRow(p.title, () => openPost(p.file), [p.date, level, p.draft && "hidden draft"]);
+  };
+  fillList("post-list", posts, postRow, "Nothing published yet.");
 
-  const commentaryList = $("commentary-list");
-  commentaryList.replaceChildren(
-    ...commentary.map((c) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: c.title });
-      open.addEventListener("click", () => openCommentary(c.file));
-      const type = meta.sourceTypes.find((t) => t.slug === c.type)?.name;
-      const check = { gone: "source gone", changed: "source changed" }[c.check];
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: [c.date, c.on && `on ${c.on}`, type, c.draft && "hidden draft", check].filter(Boolean).join(" · ") }));
-      return li;
-    })
-  );
-  if (!commentary.length) commentaryList.innerHTML = '<li class="muted">None yet.</li>';
+  const commentaryRow = (c) => {
+    const type = meta.sourceTypes.find((t) => t.slug === c.type)?.name;
+    const check = { gone: "source gone", changed: "source changed" }[c.check];
+    return docRow(c.title, () => openCommentary(c.file), [c.date, c.on && `on ${c.on}`, type, c.draft && "hidden draft", check]);
+  };
+  fillList("commentary-list", commentary, commentaryRow, "None yet.");
 
-  const noteList = $("note-list");
-  noteList.replaceChildren(
-    ...notes.map((f) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: f.title });
-      open.addEventListener("click", () => openNote(f.file));
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: [f.date, f.kind, f.draft && "hidden draft"].filter(Boolean).join(" · ") }));
-      return li;
-    })
-  );
-  if (!notes.length) noteList.innerHTML = '<li class="muted">No notes yet. Add one above.</li>';
+  const noteRow = (n) => docRow(n.title, () => openNote(n.file), [n.date, n.kind, n.draft && "hidden draft"]);
+  fillList("note-list", notes, noteRow, "No notes yet. Add one above.");
 
-  const visualList = $("visual-list");
-  visualList.replaceChildren(
-    ...visuals.map((v) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: v.title });
-      open.addEventListener("click", () => openVisual(v.slug));
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: [`/visuals/${v.slug}/`, !v.poster && "no still image", v.draft && "hidden draft"].filter(Boolean).join(" · ") }));
-      return li;
-    })
-  );
-  if (!visuals.length) visualList.innerHTML = '<li class="muted">No visuals yet. Add one from an HTML file, such as one Claude made for you.</li>';
+  const visualRow = (v) => docRow(v.title, () => openVisual(v.slug), [`/visuals/${v.slug}/`, !v.poster && "no still image", v.draft && "hidden draft"]);
+  fillList("visual-list", visuals, visualRow, "No visuals yet. Add one from an HTML file, such as one Claude made for you.");
 }
 
 // ---- Visuals: an HTML file, checked and previewed here before it is published ----
@@ -1351,39 +1321,17 @@ async function showSite() {
   const { projects, texts, sync } = await api("GET", "/api/list");
   showSync(sync);
   const current = new Map(texts.map((t) => [t.name, t]));
-  $("text-list").replaceChildren(
-    ...meta.texts.map((t) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: t.label });
-      open.addEventListener("click", () => openText(t.name));
-      const now = current.get(t.name);
-      const where = t.url.replace(/#.*/, "");
-      li.append(
-        open,
-        Object.assign(document.createElement("span"), {
-          className: "muted",
-          textContent: [where, now?.draft && "unpublished changes"].filter(Boolean).join(" · "),
-        }),
-        Object.assign(document.createElement("span"), {
-          className: `text-now${now?.preview ? "" : " is-empty"}`,
-          textContent: now?.preview ? `“${now.preview}”` : "Empty, so the site shows a placeholder",
-        })
-      );
-      return li;
-    })
-  );
-  const list = $("project-list");
-  list.replaceChildren(
-    ...projects.map((p) => {
-      const li = document.createElement("li");
-      const open = Object.assign(document.createElement("button"), { type: "button", className: "doc-link", textContent: p.title });
-      open.addEventListener("click", () => openProject(p.slug));
-      const status = meta.statuses.find((x) => x.slug === p.status)?.name ?? p.status;
-      li.append(open, Object.assign(document.createElement("span"), { className: "muted", textContent: status + (p.draft ? " · hidden draft" : "") }));
-      return li;
-    })
-  );
-  if (!projects.length) list.innerHTML = '<li class="muted">No projects yet.</li>';
+  fillList("text-list", meta.texts, (t) => {
+    const now = current.get(t.name);
+    const row = docRow(t.label, () => openText(t.name), [t.url.replace(/#.*/, ""), now?.draft && "unpublished changes"]);
+    row.append(span(`text-now${now?.preview ? "" : " is-empty"}`, now?.preview ? `“${now.preview}”` : "Empty, so the site shows a placeholder"));
+    return row;
+  });
+  const projectRow = (p) => {
+    const status = meta.statuses.find((x) => x.slug === p.status)?.name ?? p.status;
+    return docRow(p.title, () => openProject(p.slug), [status, p.draft && "hidden draft"]);
+  };
+  fillList("project-list", projects, projectRow, "No projects yet.");
 }
 
 async function showReferences() {

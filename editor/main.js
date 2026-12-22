@@ -82,7 +82,8 @@ const editor = new Editor({
   editorProps: {
     attributes: { class: "prose", "aria-label": "Text", spellcheck: "true", autocorrect: "on", autocapitalize: "sentences", lang: "en-GB" },
     // A pasted or dropped image opens the image dialog, so it gets a description.
-    handlePaste: (_view, event) => takeImage(event.clipboardData?.files),
+    // Word and Excel put a picture of copied text beside the text; the text is what's wanted.
+    handlePaste: (_view, event) => !event.clipboardData?.getData("text/plain").trim() && takeImage(event.clipboardData?.files),
     handleDrop: (_view, event) => takeImage(event.dataTransfer?.files),
   },
   onUpdate: () => changed(),
@@ -303,6 +304,8 @@ function showParts(kind, inline) {
   for (const el of document.querySelectorAll("#write [data-kinds]")) {
     el.hidden = !el.dataset.kinds.split(" ").includes(token);
   }
+  if (!meta.lia) $("lia-form").hidden = true;
+  for (const state of ["aria-expanded", "aria-pressed"]) $("lia-toggle").setAttribute(state, String(!$("lia-form").hidden));
 }
 
 // Per kind and state: the button that opens the publish panel, and what publishing does.
@@ -449,6 +452,7 @@ function showLive(d) {
     discard.addEventListener("click", async () => {
       if (!confirm("Throw away your unpublished changes and go back to what's on the site? This can't be undone.")) return;
       clearTimeout(saveTimer);
+      await savesDone();
       dirty = false;
       await api("POST", "/api/draft/delete", { id: d.id });
       await REOPEN[kind](d);
@@ -484,19 +488,42 @@ function changed() {
   saveTimer = setTimeout(saveDraft, 1200);
 }
 
+// One save runs at a time: a new draft gets its id from its first save, so a
+// second sent before that came back would make a second draft.
+let saving = null;
+async function savesDone() {
+  while (saving) await saving;
+}
+
 async function saveDraft() {
-  if (!doc || !dirty) return;
   clearTimeout(saveTimer);
+  await savesDone();
+  if (!doc || !dirty) return;
+  saving = writeDraft(doc);
+  await saving;
+  saving = null;
+}
+
+async function writeDraft(target) {
   dirty = false;
   setSaveState("Saving…");
   try {
     const saved = await api("POST", "/api/draft", collect());
+    if (doc !== target) return;
     doc = { ...doc, id: saved.id, updated: saved.updated };
     setSaveState(`Draft saved ${time(saved.updated)}`);
   } catch (e) {
     dirty = true;
     setSaveState(`Couldn't save the draft: ${e.message}`);
   }
+}
+
+// Leaves the document, unless its latest text couldn't be saved.
+async function closeDocument() {
+  await saveDraft();
+  if (doc && dirty) return false;
+  doc = null;
+  return true;
 }
 
 // ---- Callout (shown above the post, where it's read before acting) ----
@@ -598,6 +625,7 @@ async function publishNow() {
       : "";
     const placeIt = kind === "visual" ? " To show it in a post, open the post and use Visual in the toolbar." : "";
     doc = null;
+    dirty = false;
     if (result.unchanged) {
       showCallout("ok", `Nothing had changed in “${title}”, so there was nothing to publish.`, [back]);
     } else if (result.pushed) {
@@ -1108,8 +1136,7 @@ const KIND_NOTE = { project: "Project · ", text: "Site text · ", note: "Note �
 const HOME_KINDS = ["post", "note", "visual", "commentary"];
 
 async function showHome() {
-  await saveDraft();
-  doc = null;
+  if (!(await closeDocument())) return;
   showView("home");
   history.replaceState(null, "", "/");
   const { drafts, posts, notes, visuals, commentary, later, sync } = await api("GET", "/api/list");
@@ -1319,8 +1346,7 @@ async function publishNote(title, tags) {
 }
 
 async function showSite() {
-  await saveDraft();
-  doc = null;
+  if (!(await closeDocument())) return;
   showView("site");
   const { projects, texts, sync } = await api("GET", "/api/list");
   showSync(sync);
@@ -1361,8 +1387,7 @@ async function showSite() {
 }
 
 async function showReferences() {
-  await saveDraft();
-  doc = null;
+  if (!(await closeDocument())) return;
   showView("references");
   await showLibrary();
 }
